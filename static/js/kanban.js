@@ -245,6 +245,8 @@ function createCard(projeto) {
     const myApproval = aprovacaoFuncs.find(f => f.id === myFuncId);
     const jaAprovei = myApproval?.aprovado_em != null;
     const isEmployee = currentUser?.perfil === "funcionario";
+    // Está na equipe da fase atual deste card (não basta estar no roadmap ou na mesma OS)
+    const estouNaFase = (projeto.funcionarios_fase_atual || []).some(f => f.id === myFuncId);
 
     let aprovacaoBadge = "";
     if (isMultiApproval) {
@@ -254,7 +256,8 @@ function createCard(projeto) {
 
     // Botão de ação
     let actionButton = "";
-    if (podeConcluir) {
+    // Funcionário só conclui/aprova a fase em que está; admin e gestor podem concluir qualquer card
+    if (podeConcluir && (!isEmployee || estouNaFase)) {
         if (isEmployee && isMultiApproval) {
             if (jaAprovei) {
                 actionButton = `
@@ -270,7 +273,7 @@ function createCard(projeto) {
         } else {
             actionButton = `
                 <div style="margin-top: 8px;">
-                    <button class="btn btn-primary btn-sm" onclick="concluirFasePreDefinida(event, ${projeto.id}, ${ultimaEtapa})"style="width: 100%; background-color: #22c55e; border-color: #22c55e; color: white;">✔ Concluído</button>
+                    <button class="btn btn-primary btn-sm" onclick="concluirFasePreDefinida(event, ${projeto.id}, ${ultimaEtapa}, ${!estouNaFase})" style="width: 100%; background-color: #22c55e; border-color: #22c55e; color: white;">✔ Concluído</button>
                 </div>`;
         }
     }
@@ -315,11 +318,14 @@ function createCard(projeto) {
 }
 
 // ─── Concluir Fase Pré-Definida ──────────────────────────────────────────────
-async function concluirFasePreDefinida(event, projetoId, ultimaEtapa = false) {
+async function concluirFasePreDefinida(event, projetoId, ultimaEtapa = false, foraDaFase = false) {
     event.stopPropagation();
-    const pergunta = ultimaEtapa
+    let pergunta = ultimaEtapa
         ? "Esta é a última etapa do roadmap. Concluir e finalizar o módulo?"
         : "Confirmar a conclusão desta etapa e mover para a próxima do fluxo pré-definido?";
+    if (foraDaFase) {
+        pergunta = "Você não está na equipe desta fase. Concluir mesmo assim, como administrador?\n\n" + pergunta;
+    }
     if (!confirm(pergunta)) return;
     
     const res = await fetch(`/api/objetos/${projetoId}/concluir-fase`, {
@@ -1057,12 +1063,17 @@ async function savePhase() {
     }
 }
 
+let detalheSolicitado = null;
+
 async function openDetail(objetoId) {
-    const projetoId = objetoId;
+    // Clicou em outro card antes deste carregar? Esta resposta é descartada,
+    // para o detalhe nunca mostrar um card diferente do último clicado.
+    detalheSolicitado = objetoId;
     await loadSelectData();
     const res = await fetch(`/api/objetos/${objetoId}`);
-    if (!res.ok) return;
+    if (!res.ok || detalheSolicitado !== objetoId) return;
     const p = await res.json();
+    if (detalheSolicitado !== objetoId) return;
 
     document.getElementById("detalhe-titulo").textContent = `${p.projeto_os} - ${p.projeto_nome || ""}`;
     document.getElementById("detalhe-subtitulo").textContent = `Módulo: ${p.nome}`;
@@ -1593,6 +1604,7 @@ const rm = {
     selecionado: null,    // id do módulo ou "novo"
     etapas: [],           // cópia editável do roadmap do módulo selecionado
     novo: {},             // campos do formulário de novo módulo (sobrevivem ao re-render)
+    geracaoRender: 0,     // cada montagem do painel ganha um número; montagens antigas são descartadas
     dirty: false,
     objetoOrigem: null,   // card a partir do qual o editor foi aberto
 };
@@ -1692,8 +1704,13 @@ function indiceTravado() {
     return moduloSelecionado()?.indice_fase_atual ?? -1;
 }
 
-async function linhaEtapaEditavel(etapa, idx, total, travado) {
-    const elegiveis = await funcionariosElegiveis(etapa.fase_id);
+// Lista de elegíveis já carregada por renderPainelRoadmap (síncrono de propósito)
+function elegiveisEmCache(faseId) {
+    return (faseId && elegiveisCache[faseId]) || allFuncionarios;
+}
+
+function linhaEtapaEditavel(etapa, idx, total, travado) {
+    const elegiveis = elegiveisEmCache(etapa.fase_id);
     const faseOpts = allFases.map(f =>
         `<option value="${f.id}" ${f.id === etapa.fase_id ? "selected" : ""}>${escHtml(f.nome)}</option>`
     ).join("");
@@ -1737,15 +1754,15 @@ async function linhaEtapaEditavel(etapa, idx, total, travado) {
 }
 
 // Etapa atual: a fase não muda, mas funcionário e datas sim (valem para a fase em andamento)
-async function linhaEtapaAtualEditavel(etapa, idx) {
+function linhaEtapaAtualEditavel(etapa, idx) {
     const fase = allFases.find(f => f.id === etapa.fase_id);
     const cor = fase?.cor || "#94a3b8";
-    const elegiveis = await funcionariosElegiveis(etapa.fase_id);
+    const elegiveis = elegiveisEmCache(etapa.fase_id);
     const funcOpts = elegiveis.map(f =>
         `<option value="${f.id}" ${f.id === etapa.funcionario_id ? "selected" : ""}>${escHtml(f.nome)}</option>`
     ).join("");
     return `
-        <li class="rm-etapa atual" style="--fase-cor:${cor};" data-idx="${idx}">
+        <li class="rm-etapa atual"style="--fase-cor:${cor};" data-idx="${idx}">
             <span class="rm-etapa-num" style="background:${cor};color:#fff;">${idx + 1}</span>
             <div class="rm-etapa-campos">
                 <div class="rm-campo">
@@ -1790,7 +1807,17 @@ function linhaEtapaTravada(etapa, idx, atual) {
 }
 
 async function renderPainelRoadmap() {
+    // Cada montagem tem um número. Se outro módulo for selecionado enquanto esta
+    // ainda carrega, ela é descartada — senão a tela mostraria um card enquanto as
+    // edições e o "Salvar" iriam para outro (bug de funcionário no card errado).
+    const geracao = ++rm.geracaoRender;
+    const fases = [...new Set(rm.etapas.map(e => e.fase_id).filter(Boolean))];
+    await Promise.all(fases.map(funcionariosElegiveis));
+    if (geracao !== rm.geracaoRender) return;
+
+    // Daqui em diante tudo é síncrono: a tela é montada de uma vez, com o estado atual
     const painel = document.getElementById("rm-painel");
+    const etapas = rm.etapas;
     const novo = rm.selecionado === "novo";
     const mod = moduloSelecionado();
     const travado = indiceTravado();
@@ -1799,13 +1826,13 @@ async function renderPainelRoadmap() {
 
     const concluido = !novo && !!mod?.concluido_em;
     const linhas = [];
-    for (let idx = 0; idx < rm.etapas.length; idx++) {
+    for (let idx = 0; idx < etapas.length; idx++) {
         if (concluido || idx < travado) {
-            linhas.push(linhaEtapaTravada(rm.etapas[idx], idx, idx === travado && !concluido));
+            linhas.push(linhaEtapaTravada(etapas[idx], idx, idx === travado && !concluido));
         } else if (idx === travado) {
-            linhas.push(await linhaEtapaAtualEditavel(rm.etapas[idx], idx));
+            linhas.push(linhaEtapaAtualEditavel(etapas[idx], idx));
         } else {
-            linhas.push(await linhaEtapaEditavel(rm.etapas[idx], idx, rm.etapas.length, travado));
+            linhas.push(linhaEtapaEditavel(etapas[idx], idx, etapas.length, travado));
         }
     }
 
@@ -1869,6 +1896,7 @@ cabecalho = `
         `;
     }
 
+    painel.dataset.modulo = String(rm.selecionado);  // módulo que esta tela representa
     painel.innerHTML = `
         ${cabecalho}
         <ol class="rm-etapas">
@@ -1885,7 +1913,19 @@ cabecalho = `
     `;
 }
 
+// A tela do editor representa o módulo selecionado? (defesa extra contra telas antigas)
+function painelEmDia() {
+    const ok = document.getElementById("rm-painel")?.dataset.modulo === String(rm.selecionado);
+    if (!ok) {
+        showToast("A tela do roadmap estava desatualizada e foi recarregada. Confira e refaça a alteração.", "error");
+        renderPainelRoadmap();
+    }
+    return ok;
+}
+
 async function alterarEtapaRoadmap(idx, campo, valor) {
+    if (!painelEmDia()) return;
+    const selecionado = rm.selecionado;
     const etapa = rm.etapas[idx];
     if (!etapa) return;
     if (campo === "data_limite" || campo === "data_inicio") {
@@ -1897,7 +1937,8 @@ async function alterarEtapaRoadmap(idx, campo, valor) {
     if (campo === "fase_id") {
         // Funcionário escolhido pode não ter as funções exigidas pela nova fase
         const elegiveis = await funcionariosElegiveis(etapa.fase_id);
-        if (etapa.funcionario_id && !elegiveis.some(f => f.id === etapa.funcionario_id)) {
+        if (rm.selecionado !== selecionado) return;  // trocou de módulo durante a busca
+        if (etapa.funcionario_id&& !elegiveis.some(f => f.id === etapa.funcionario_id)) {
             const nome = allFuncionarios.find(f => f.id === etapa.funcionario_id)?.nome || "O funcionário";
             etapa.funcionario_id = null;
             showToast(`${nome} não tem as funções exigidas por essa fase e foi removido da etapa ${idx + 1}.`, "error");
@@ -1907,6 +1948,7 @@ async function alterarEtapaRoadmap(idx, campo, valor) {
 }
 
 async function moverEtapaRoadmap(idx, direcao) {
+    if (!painelEmDia()) return;
     const destino = idx + direcao;
     if (destino <= indiceTravado() || destino >= rm.etapas.length) return;
     [rm.etapas[idx], rm.etapas[destino]] = [rm.etapas[destino], rm.etapas[idx]];
@@ -1915,6 +1957,7 @@ async function moverEtapaRoadmap(idx, direcao) {
 }
 
 async function removerEtapaRoadmap(idx) {
+    if (!painelEmDia()) return;
     if (idx <= indiceTravado()) return;
     rm.etapas.splice(idx, 1);
     marcarRoadmapAlterado();
@@ -1922,6 +1965,7 @@ async function removerEtapaRoadmap(idx) {
 }
 
 async function adicionarEtapaRoadmap() {
+    if (!painelEmDia()) return;
     rm.etapas.push({ fase_id: null, data_inicio: null, data_limite: null, funcionario_id: null });
     marcarRoadmapAlterado();
     await renderPainelRoadmap();
@@ -1959,6 +2003,7 @@ async function aposAlterarProjetoRoadmap(selecionar) {
 }
 
 async function salvarRoadmap() {
+    if (!painelEmDia()) return;
     if (!validarEtapasRoadmap()) return;
     if (!rm.datasModulo.data_limite) { showToast("Informe a data limite do módulo.", "error"); return; }
     const btn = document.getElementById("rm-salvar");
@@ -1986,6 +2031,7 @@ async function salvarRoadmap() {
 }
 
 async function criarModuloRoadmap() {
+    if (!painelEmDia()) return;
     const nome = rm.novo.nome.trim();
     if (!nome) { showToast("Informe o nome do módulo.", "error"); return; }
     if (rm.etapas.length === 0) { showToast("Adicione ao menos a fase inicial.", "error"); return; }
