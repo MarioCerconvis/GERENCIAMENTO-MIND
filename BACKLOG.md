@@ -39,6 +39,19 @@ Itens pendentes de análise ou desenvolvimento. Marque com `[x]` quando concluir
 - [ ] **Barra de rolagem horizontal do board** (design).
   Melhorar a barra inferior de rolagem horizontal do kanban.
 
+- [ ] **Alterações aparecerem na hora, sem precisar atualizar a página.**
+  Tudo o que for alterado (card movido ou concluído, atribuição, prioridade,
+  comentário, roadmap, cadastro) deve aparecer imediatamente para todos que estão
+  com o sistema aberto, sem F5.
+  Situação atual: quem faz a ação vê o board recarregar; as outras pessoas (ou a
+  mesma pessoa em outra aba, como Kanban e Prioridades) só veem ao atualizar.
+  Pontos a levantar: em quais telas e situações isso foi percebido (a própria
+  ação não apareceu, ou a ação de outra pessoa).
+  Restrição técnica: o PythonAnywhere não suporta WebSockets. Caminho provável:
+  as telas consultam periodicamente (ex.: a cada 10–20 s) um endereço leve que
+  informa a última alteração e recarregam só quando algo mudou, sem perder o que
+  a pessoa está digitando ou o modal aberto.
+
 ## Infraestrutura
 
 - [ ] **Reunião com a equipe da Locaweb sobre o DNS.**
