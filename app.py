@@ -1402,7 +1402,7 @@ def _aprovar_fase_funcionario(fase_ativa, usuario, objeto):
 @app.route("/api/objetos/<int:oid>/devolver", methods=["POST"])
 @requer_perfil_api("admin", "gestor", "funcionario")
 def api_devolver_fase(oid):
-    """Devolve o card para a fase anterior (de onde veio), com motivo obrigatório.
+    """Devolve o card para a fase anterior (etapa anterior do roadmap), com motivo obrigatório.
 
     Quem está na fase atual (ou admin/gestor) devolve quando o trabalho da fase
     anterior precisa ser refeito. A equipe da fase anterior volta a ser a equipe,
@@ -1423,31 +1423,31 @@ def api_devolver_fase(oid):
     if u.perfil_efetivo == "funcionario":
         if not u.funcionario or u.funcionario not in fase_ativa.funcionarios:
             return jsonify({"erro": "Só quem está na fase atual pode devolver o card."}), 403
-    anterior = o.fase_anterior()
-    if not anterior:
-        return jsonify({"erro": "Este card ainda não passou por outra fase; não há para onde devolver."}), 400
+    destino = o.fase_anterior()
+    if not destino or not destino.fase:
+        return jsonify({"erro": "Este card está na primeira etapa; não há fase anterior para devolver."}), 400
     try:
         prazo = date.fromisoformat(body["data_limite"]) if body.get("data_limite") else None
     except ValueError:
         return jsonify({"erro": "Prazo inválido."}), 400
 
-    fase_origem, fase_destino = fase_ativa.fase, anterior.fase
+    fase_origem, fase_destino = fase_ativa.fase, destino.fase
     equipe_saindo = [f.id_func for f in fase_ativa.funcionarios]
-    equipe_voltando = list(anterior.funcionarios)
+    equipe_voltando = destino.equipe
 
     fase_ativa.data_saida = datetime.utcnow()
     nova = ObjetoFase(
         objeto_id=o.id,
-        id_fase=anterior.id_fase,
-        responsavel_fase_id=anterior.responsavel_fase_id,
+        id_fase=fase_destino.id_fase,
+        responsavel_fase_id=destino.responsavel_id,
         data_limite=prazo,
     )
     db.session.add(nova)
     db.session.flush()
-    nova.funcionarios = equipe_voltando  # mesma equipe da fase anterior, aprovações zeradas
-    o.fase_atual_id = anterior.id_fase
-    if anterior.responsavel_fase_id:
-        o.responsavel_id = anterior.responsavel_fase_id
+    nova.funcionarios = equipe_voltando  # quem fez a fase anterior, aprovações zeradas
+    o.fase_atual_id = fase_destino.id_fase
+    if destino.responsavel_id:
+        o.responsavel_id = destino.responsavel_id
 
     db.session.add(Comentario(
         projeto_id=o.projeto_id,

@@ -1,4 +1,5 @@
 import json
+from collections import namedtuple
 from datetime import datetime, date
 
 from flask_sqlalchemy import SQLAlchemy
@@ -275,6 +276,10 @@ def serialize_etapas(etapas_list):
     return json.dumps(etapas_list, ensure_ascii=False)
 
 
+# Destino de uma devolução: fase, equipe que volta a atuar e responsável
+DestinoDevolucao = namedtuple("DestinoDevolucao", "fase equipe responsavel_id")
+
+
 # ─── Objeto ───────────────────────────────────────────────────────────────────
 
 class Objeto(db.Model):
@@ -399,20 +404,39 @@ class Objeto(db.Model):
         return alertas
 
     def fase_anterior(self):
-        """Última fase encerrada do histórico com fase diferente da atual: para onde o
-        card volta numa devolução (de onde ele realmente veio, mesmo se movido à mão)."""
-        if self.concluido_em:
+        """Para onde o card volta numa devolução, ou None.
+
+        Com roadmap, é a etapa anterior à atual (na primeira etapa não há para onde
+        voltar). Sem roadmap, ou com a fase atual fora dele, é a última fase
+        encerrada do histórico diferente da atual. A equipe é a de quem fez aquela
+        fase da última vez (ou o funcionário da etapa, se ela nunca foi feita).
+        """
+        if self.concluido_em or not self.fase_atual_id:
             return None
-        return (
-            ObjetoFase.query
-            .filter(
-                ObjetoFase.objeto_id == self.id,
-                ObjetoFase.data_saida.isnot(None),
-                ObjetoFase.id_fase != self.fase_atual_id,
-            )
-            .order_by(ObjetoFase.data_saida.desc(), ObjetoFase.id.desc())
-            .first()
-        )
+        etapas = parse_etapas(self.etapas_pre_definidas)
+        idx = self.calcular_indice_fase_atual() if etapas else -1
+        if idx == 0:
+            return None
+
+        encerradas = ObjetoFase.query.filter(
+            ObjetoFase.objeto_id == self.id, ObjetoFase.data_saida.isnot(None)
+        ).order_by(ObjetoFase.data_saida.desc(), ObjetoFase.id.desc())
+        if idx > 0:
+            etapa = etapas[idx - 1]
+            ultima = encerradas.filter(ObjetoFase.id_fase == etapa["fase_id"]).first()
+        else:
+            etapa = None
+            ultima = encerradas.filter(ObjetoFase.id_fase != self.fase_atual_id).first()
+            if not ultima:
+                return None
+
+        if ultima:
+            equipe, responsavel_id = list(ultima.funcionarios), ultima.responsavel_fase_id
+        else:
+            func = db.session.get(Funcionario, etapa["funcionario_id"]) if etapa.get("funcionario_id") else None
+            equipe, responsavel_id = ([func] if func else []), (func.id_func if func else None)
+        fase_id = etapa["fase_id"] if etapa else ultima.id_fase
+        return DestinoDevolucao(db.session.get(Fase, fase_id), equipe, responsavel_id)
 
     def has_proxima_etapa(self):
         etapas_list = parse_etapas(self.etapas_pre_definidas)
@@ -426,14 +450,14 @@ class Objeto(db.Model):
         return idx + 1 < len(etapas_list)
 
     def _fase_anterior_dict(self):
-        anterior = self.fase_anterior()
-        if not anterior:
+        destino = self.fase_anterior()
+        if not destino or not destino.fase:
             return None
         return {
-            "fase_id": anterior.id_fase,
-            "fase_nome": anterior.fase.nome_fase if anterior.fase else "",
-            "fase_cor": anterior.fase.cor if anterior.fase else "#94a3b8",
-            "equipe": [f.nome for f in anterior.funcionarios],
+            "fase_id": destino.fase.id_fase,
+            "fase_nome": destino.fase.nome_fase,
+            "fase_cor": destino.fase.cor,
+            "equipe": [f.nome for f in destino.equipe],
         }
 
     def to_dict(self, include_historico=False):

@@ -357,7 +357,7 @@ async function abrirDevolver(event, objetoId) {
     const res = await fetch(`/api/objetos/${objetoId}`);
     if (!res.ok) { showToast("Erro ao carregar o card", "error"); return; }
     const o = await res.json();
-    if (!o.fase_anterior) { showToast("Este card ainda não passou por outra fase.", "error"); return; }
+    if (!o.fase_anterior) { showToast("Este card está na primeira etapa; não há fase anterior para devolver.", "error"); return; }
     devolucaoObjetoId = objetoId;
     const equipe = o.fase_anterior.equipe.length ? o.fase_anterior.equipe.join(", ") : "ninguém (atribua depois)";
     document.getElementById("devolver-resumo").innerHTML = `
