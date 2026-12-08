@@ -68,6 +68,34 @@ class DevolverFaseTest(unittest.TestCase):
         self.assertEqual(c["fase_atual_id"], self.revisao)
         self.assertEqual([f["id"] for f in c["funcionarios_fase_atual"]], [self.renato])
 
+    def test_depois_da_devolucao_nao_oferece_devolver_para_a_fase_seguinte(self):
+        oid = self.card_na_revisao()
+        self.admin.post(f"/api/objetos/{oid}/devolver", json={"motivo": "Refazer capa."})
+        # De volta ao Layout (1ª etapa): não há fase anterior; a Revisão é a próxima
+        self.assertIsNone(self.card(oid)["fase_anterior"])
+
+    def test_card_fora_do_roadmap_volta_pelo_historico(self):
+        projeto = criar_projeto(self.admin, [{"nome": "Sem roadmap", "fase_id": self.layout, "funcionario_id": self.juliana}])
+        oid = projeto["objetos"][0]["id"]
+        self.admin.post(f"/api/objetos/{oid}/mover-fase", json={"fase_id": self.revisao})  # fora do roadmap
+        anterior = self.card(oid)["fase_anterior"]
+        self.assertEqual((anterior["fase_id"], anterior["equipe"]), (self.layout, ["Juliana"]))
+
+    def test_roadmap_com_fase_repetida_volta_para_a_etapa_certa(self):
+        projeto = criar_projeto(self.admin, [{
+            "nome": "Repetida", "fase_id": self.revisao, "funcionario_id": self.renato,
+            "etapas_pre_definidas": [
+                {"fase_id": self.revisao}, {"fase_id": self.layout, "funcionario_id": self.juliana},
+                {"fase_id": self.revisao, "funcionario_id": self.renato}, {"fase_id": self.envio},
+            ],
+        }])
+        oid = projeto["objetos"][0]["id"]
+        self.admin.post(f"/api/objetos/{oid}/concluir-fase")  # Layout
+        self.admin.post(f"/api/objetos/{oid}/concluir-fase")  # Revisão (2ª vez)
+        self.assertEqual(self.card(oid)["fase_anterior"]["fase_id"], self.layout)
+        self.admin.post(f"/api/objetos/{oid}/devolver", json={"motivo": "Ajustar tabela."})
+        self.assertEqual(self.card(oid)["fase_anterior"]["fase_id"], self.revisao)  # etapa 1 do roadmap
+
     def test_motivo_e_obrigatorio(self):
         oid = self.card_na_revisao()
         res = self.admin.post(f"/api/objetos/{oid}/devolver", json={"motivo": "   "})
