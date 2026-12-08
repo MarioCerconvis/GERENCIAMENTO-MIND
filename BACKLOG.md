@@ -54,9 +54,7 @@ Itens pendentes de análise ou desenvolvimento. Marque com `[x]` quando concluir
 
 ## Infraestrutura
 
-- [ ] **Reunião com a equipe da Locaweb sobre o DNS.**
-  O CNAME `sistema` → `webapp-XXXXXXX.pythonanywhere.com` não está publicado na
-  zona do `mindcom.com.br`: o servidor `ns1.locaweb.com.br` responde NXDOMAIN e o
-  serial da zona (`2022031001`) indica última alteração em março de 2022.
-  Depois de publicado: ativar HTTPS (Let's Encrypt) no PythonAnywhere e ajustar
-  `APP_URL=https://sistema.mindcom.com.br` no `.env`.
+- [x] **DNS e domínio próprio.** *(concluído em 08/12/2026)*
+  CNAME `sistema.mindcom.com.br` → `webapp-3277800.pythonanywhere.com` publicado na
+  Locaweb; web app renomeado no PythonAnywhere; HTTPS com certificado Let's Encrypt
+  ativo. Conferir: "Force HTTPS" ligado e `APP_URL=https://sistema.mindcom.com.br`.
