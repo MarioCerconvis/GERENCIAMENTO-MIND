@@ -18,17 +18,22 @@ Itens pendentes de análise ou desenvolvimento. Marque com `[x]` quando concluir
   antigas descartadas; edição/salvar recusados se a tela não for do módulo
   selecionado; detalhe do card ignora respostas atrasadas de outro card; botão
   "Concluído"/"Aprovar" só aparece para funcionário que está na fase atual.
-  Pendente: decidir se admin/gestor (inclusive Diretor/Gerente) continuam podendo
-  concluir cards em que não estão na fase. Dados já gravados no card errado
-  precisam ser conferidos e corrigidos manualmente.
+  Decisão sobre admin/gestor fora da fase e conferência dos dados: resolvidas
+  pela equipe (08/12/2026).
 
-- [ ] **Card aparecendo para quem não tem relação com ele.**
+- [x] **Card aparecendo para quem não tem relação com ele.** *(resolvido pela equipe em 08/12/2026)*
   Relato: um funcionário via um card em que não estava designado (nem em fase
   passada, atual ou futura); ele só participava de outro card da mesma OS.
   Causa provável: a mesma corrida do item acima, que grava o funcionário no
   card errado da mesma OS (ele passa a aparecer no roadmap ou na equipe do outro
   card). Confirmar com o card, a OS e o funcionário do relato; se os dados
   mostrarem a pessoa no roadmap/equipe do card, é este caso.
+
+- [x] **Endpoint `/api/debug-db` público expondo a senha do banco.** *(removido na branch `seguranca-remover-debug-db`)*
+  Respondia sem login com a `DATABASE_URL` (usuário e senha do MySQL) e
+  tracebacks. Removido; `tests/test_seguranca.py` garante que nenhuma rota da API
+  responde sem login. Recomendado: trocar a senha do MySQL no PythonAnywhere,
+  já que o endereço ficou público desde 25/09/2026.
 
 ## Melhorias
 

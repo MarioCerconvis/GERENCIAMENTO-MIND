@@ -2103,31 +2103,3 @@ def migrate_prod_command():
     except Exception as e:
         db.session.rollback()
         print(f"Erro ao salvar: {e}")
-
-@app.route("/api/debug-db")
-def debug_db():
-    try:
-        from sqlalchemy import text
-        from models import Objeto, Fase, db
-        db_url = app.config.get("SQLALCHEMY_DATABASE_URI", "None")
-        projetos_count = db.session.execute(text("SELECT COUNT(*) FROM projetos")).scalar()
-        objetos_count = db.session.execute(text("SELECT COUNT(*) FROM objetos")).scalar()
-        
-        err_kanban = "None"
-        try:
-            o = Objeto.query.first()
-            if o:
-                o.to_dict()
-        except Exception as e:
-            import traceback
-            err_kanban = traceback.format_exc()
-            
-        return jsonify({
-            "database_url": db_url,
-            "projetos_count": projetos_count,
-            "objetos_count": objetos_count,
-            "err_kanban": err_kanban
-        })
-    except Exception as e:
-        import traceback
-        return jsonify({"erro": traceback.format_exc()})
