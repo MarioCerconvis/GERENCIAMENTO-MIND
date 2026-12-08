@@ -45,8 +45,12 @@ Itens pendentes de análise ou desenvolvimento. Marque com `[x]` quando concluir
   e vai por e-mail para a equipe; prazo novo opcional. Depois da correção, o
   "Concluído" segue o roadmap normalmente.
 
-- [ ] **Barra de rolagem horizontal do board** (design).
-  Melhorar a barra inferior de rolagem horizontal do kanban.
+- [x] **Barra de rolagem horizontal do board.** *(branch `barra-rolagem-board`)*
+  O board passou a ocupar a altura da tela: a barra horizontal fica sempre
+  visível no rodapé (antes ficava abaixo do fim da tela). Barra mais grossa e
+  visível; setas ‹ › pulam uma coluna; sombreado nas bordas indica mais colunas;
+  roda do mouse e arraste no fundo do board rolam para os lados; arrastar um card
+  perto da borda rola o board sozinho. No celular, a página rola normalmente.
 
 - [x] **Alterações aparecerem na hora, sem precisar atualizar a página.** *(branch `atualizacao-automatica`)*
   O servidor guarda uma versão dos dados (tabela `estado_sistema`) que aumenta a

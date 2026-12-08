@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Kanban — Gerenciamento MIND{% endblock %}
+{% block main_class %}main-kanban{% endblock %}
 {% block content %}
 <!-- Toolbar -->
 <div class="kanban-toolbar" id="kanban-toolbar">
@@ -47,9 +48,13 @@
 <!-- Resumo da relação do funcionário em foco (preenchido pelo JS) -->
 <div class="relacao-resumo" id="relacao-resumo" style="display:none;"></div>
 
-<!-- Kanban Board -->
-<div class="kanban-board" id="kanban-board">
-    <!-- Colunas serão geradas pelo JS -->
+<!-- Kanban Board: ocupa a altura da tela, com a rolagem horizontal sempre visível -->
+<div class="board-area" id="board-area">
+    <button type="button" class="board-nav board-nav-esq" id="board-nav-esq" aria-label="Rolar o board para a esquerda" title="Coluna anterior" hidden>‹</button>
+    <div class="kanban-board" id="kanban-board">
+        <!-- Colunas serão geradas pelo JS -->
+    </div>
+    <button type="button" class="board-nav board-nav-dir" id="board-nav-dir" aria-label="Rolar o board para a direita" title="Próxima coluna" hidden>›</button>
 </div>
 
 <!-- Modal: Novo/Editar Projeto -->

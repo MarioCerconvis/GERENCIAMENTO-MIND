@@ -16,8 +16,71 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadBoard();
     setupToolbar();
     setupEventListeners();
+    configurarRolagemBoard();
     iniciarAtualizacaoAutomatica();
 });
+
+// ─── Rolagem horizontal do board ─────────────────────────────────────────────
+
+function configurarRolagemBoard() {
+    const area = document.getElementById("board-area");
+    const board = document.getElementById("kanban-board");
+    const suave = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const larguraColuna = () => (board.querySelector(".kanban-column")?.offsetWidth || 300) + 16;
+    const emColunas = () => !board.classList.contains("horizontal");
+
+    // Setas laterais: uma coluna por clique
+    document.getElementById("board-nav-esq").addEventListener("click", () => board.scrollBy({ left: -larguraColuna(), behavior: suave }));
+    document.getElementById("board-nav-dir").addEventListener("click", () => board.scrollBy({ left: larguraColuna(), behavior: suave }));
+    board.addEventListener("scroll", atualizarIndicadoresRolagem, { passive: true });
+    window.addEventListener("resize", atualizarIndicadoresRolagem);
+
+    // Roda do mouse no fundo do board (entre as colunas) rola para os lados;
+    // dentro de uma coluna continua rolando os cards na vertical
+    board.addEventListener("wheel", (e) => {
+        if (!emColunas() || e.target !== board || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        board.scrollLeft += e.deltaY;
+        e.preventDefault();
+    }, { passive: false });
+
+    // Arrastar o fundo do board para os lados
+    let arraste = null;
+    board.addEventListener("pointerdown", (e) => {
+        if (!emColunas() || e.target !== board || e.button !== 0) return;
+        arraste = { x: e.clientX, inicio: board.scrollLeft };
+        board.setPointerCapture(e.pointerId);
+        board.classList.add("arrastando-fundo");
+    });
+    board.addEventListener("pointermove", (e) => {
+        if (arraste) board.scrollLeft = arraste.inicio - (e.clientX - arraste.x);
+    });
+    const soltar = () => { arraste = null; board.classList.remove("arrastando-fundo"); };
+    board.addEventListener("pointerup", soltar);
+    board.addEventListener("pointercancel", soltar);
+
+    // Arrastando um card perto da borda, o board rola sozinho até a coluna desejada
+    area.addEventListener("dragover", (e) => {
+        if (!emColunas()) return;
+        const limites = board.getBoundingClientRect();
+        if (e.clientX < limites.left + 80) board.scrollLeft -= 24;
+        else if (e.clientX > limites.right - 80) board.scrollLeft += 24;
+    });
+}
+
+// Sombreados e setas aparecem só do lado em que há mais colunas
+function atualizarIndicadoresRolagem() {
+    const area = document.getElementById("board-area");
+    const board = document.getElementById("kanban-board");
+    if (!area || !board) return;
+    const maximo = board.scrollWidth - board.clientWidth;
+    const rolavel = !board.classList.contains("horizontal") && maximo > 4;
+    const maisEsquerda = rolavel && board.scrollLeft > 4;
+    const maisDireita = rolavel && board.scrollLeft < maximo - 4;
+    area.classList.toggle("mais-esquerda", maisEsquerda);
+    area.classList.toggle("mais-direita", maisDireita);
+    document.getElementById("board-nav-esq").hidden = !maisEsquerda;
+    document.getElementById("board-nav-dir").hidden = !maisDireita;
+}
 
 // ─── Atualização automática ──────────────────────────────────────────────────
 // O servidor guarda uma versão dos dados que aumenta a cada alteração. A tela
@@ -251,6 +314,7 @@ function renderBoard(data) {
     board.scrollLeft = rolagem.boardX;
     board.scrollTop = rolagem.boardY;
     window.scrollTo(0, rolagem.janela);
+    atualizarIndicadoresRolagem();
 }
 
 function createCard(projeto) {

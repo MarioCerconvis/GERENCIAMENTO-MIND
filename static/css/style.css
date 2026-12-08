@@ -1900,3 +1900,104 @@ input[type="color"] {
     background: var(--accent-subtle);
     font-size: 13px;
 }
+
+/* ─── Board na altura da tela, com rolagem horizontal sempre visível ──── */
+
+.main-kanban {
+    height: calc(100vh - 60px);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.main-kanban .board-area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.main-kanban .kanban-board {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow-y: hidden;
+}
+
+.main-kanban .kanban-column { max-height: 100%; cursor: default; }
+.main-kanban .kanban-board.horizontal { overflow-y: auto; }
+.main-kanban .kanban-board:not(.horizontal) { cursor: grab; }
+.main-kanban .kanban-board.arrastando-fundo { cursor: grabbing; user-select: none; }
+
+/* Barra de rolagem do board: mais grossa e visível */
+.kanban-board {
+    scrollbar-width: auto;
+    scrollbar-color: var(--text-muted) var(--bg-secondary);
+}
+
+.kanban-board::-webkit-scrollbar { height: 14px; width: 10px; }
+.kanban-board::-webkit-scrollbar-track { background: var(--bg-secondary); border-top: 1px solid var(--border); }
+.kanban-board::-webkit-scrollbar-thumb {
+    background: var(--bg-tertiary);
+    border: 3px solid var(--bg-secondary);
+    border-radius: 8px;
+}
+.kanban-board::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Sombreado nas bordas quando há mais colunas daquele lado */
+.board-area::before,
+.board-area::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 14px;
+    width: 56px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--transition);
+    z-index: 2;
+}
+
+.board-area::before { left: 0; background: linear-gradient(to right, var(--bg-primary), transparent); }
+.board-area::after { right: 0; background: linear-gradient(to left, var(--bg-primary), transparent); }
+.board-area.mais-esquerda::before,
+.board-area.mais-direita::after { opacity: 1; }
+
+/* Setas: uma coluna por clique */
+.board-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 36px;
+    height: 56px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    opacity: 0.9;
+    transition: opacity var(--transition), border-color var(--transition);
+}
+
+.board-nav:hover { opacity: 1; border-color: var(--accent); }
+.board-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.board-nav-esq { left: 10px; }
+.board-nav-dir { right: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .board-area::before, .board-area::after, .board-nav { transition: none; }
+}
+
+/* Celular: a página rola normalmente; setas e sombreados não fazem sentido */
+@media (max-width: 768px) {
+    .main-kanban { height: auto; overflow: visible; display: block; }
+    .main-kanban .kanban-board { height: auto; min-height: 60vh; overflow-y: visible; }
+    .main-kanban .kanban-column { max-height: 75vh; }
+    .board-nav, .board-area::before, .board-area::after { display: none; }
+}
