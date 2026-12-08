@@ -9,7 +9,38 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadUser();
     setupTabs();
     loadTab("funcionarios");
+    iniciarAtualizacaoAutomatica();
 });
+
+// ─── Atualização automática ──────────────────────────────────────────────────
+// Recarrega a aba aberta quando outra pessoa altera algo; nunca com o formulário aberto.
+
+let versaoConhecida = null;
+let atualizacaoPendente = false;
+
+async function verificarAtualizacoes() {
+    if (document.hidden) return;
+    try {
+        const res = await fetch("/api/versao", { cache: "no-store" });
+        if (!res.ok) return;
+        const versao = String((await res.json()).versao);
+        if (versaoConhecida === null) { versaoConhecida = versao; return; }
+        if (versao === versaoConhecida && !atualizacaoPendente) return;
+        if (document.getElementById("modal-admin")?.style.display === "flex") { atualizacaoPendente = true; return; }
+        versaoConhecida = versao;
+        atualizacaoPendente = false;
+        await loadTab(tabAtiva);
+    } catch (e) {
+        // Rede instável: tenta de novo no próximo ciclo
+    }
+}
+
+function iniciarAtualizacaoAutomatica() {
+    setInterval(verificarAtualizacoes, 15000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) verificarAtualizacoes();
+    });
+}
 
 async function loadUser() {
     const res = await fetch("/api/me");

@@ -16,7 +16,65 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadBoard();
     setupToolbar();
     setupEventListeners();
+    iniciarAtualizacaoAutomatica();
 });
+
+// ─── Atualização automática ──────────────────────────────────────────────────
+// O servidor guarda uma versão dos dados que aumenta a cada alteração. A tela
+// consulta essa versão a cada 15 s (só com a aba visível) e recarrega o board
+// quando ela muda — assim as mudanças de outras pessoas aparecem sem F5.
+
+const INTERVALO_ATUALIZACAO_MS = 15000;
+let versaoConhecida = null;
+let atualizacaoPendente = false;
+
+function registrarVersao(res) {
+    const versao = res.headers.get("X-Versao");
+    if (versao !== null) versaoConhecida = versao;
+}
+
+function podeAtualizarAgora() {
+    // Não mexe no board no meio de um arraste ou com a janela de mover fase aberta
+    return !document.querySelector(".project-card.dragging") && !pendingMove;
+}
+
+async function verificarAtualizacoes() {
+    if (document.hidden) return;
+    try {
+        const res = await fetch("/api/versao", { cache: "no-store" });
+        if (!res.ok) return;
+        const versao = String((await res.json()).versao);
+        if (versaoConhecida === null) { versaoConhecida = versao; return; }
+        if (versao === versaoConhecida && !atualizacaoPendente) return;
+        if (!podeAtualizarAgora()) { atualizacaoPendente = true; return; }
+        atualizacaoPendente = false;
+        await loadBoard();
+        avisarDetalheDesatualizado();
+    } catch (e) {
+        // Rede instável: tenta de novo no próximo ciclo
+    }
+}
+
+function iniciarAtualizacaoAutomatica() {
+    setInterval(verificarAtualizacoes, INTERVALO_ATUALIZACAO_MS);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) verificarAtualizacoes();
+    });
+}
+
+// Detalhe aberto: em vez de trocar o conteúdo enquanto a pessoa lê, oferece recarregar
+function avisarDetalheDesatualizado() {
+    const modal = document.getElementById("modal-detalhe");
+    const corpo = document.getElementById("detalhe-body");
+    if (modal.style.display === "none" || !detalheSolicitado || document.getElementById("detalhe-aviso-atualizacao")) return;
+    const aviso = document.createElement("div");
+    aviso.id = "detalhe-aviso-atualizacao";
+    aviso.className = "aviso-atualizacao";
+    aviso.innerHTML = `<span>🔄 Houve alterações no sistema desde que você abriu este card.</span>
+        <button type="button" class="btn btn-ghost btn-sm">Recarregar</button>`;
+    aviso.querySelector("button").addEventListener("click", () => openDetail(detalheSolicitado));
+    corpo.prepend(aviso);
+}
 
 async function loadUser() {
     const res = await fetch("/api/me");
@@ -99,6 +157,7 @@ async function loadBoard() {
     const url = "/api/kanban" + (params.toString() ? `?${params}` : "");
     const res = await fetch(url);
     if (!res.ok) return;
+    registrarVersao(res);
     boardData = await res.json();
     renderBoard(boardData);
     populateFuncionarioFilter(boardData);
@@ -120,6 +179,13 @@ async function loadSelectData() {
 
 function renderBoard(data) {
     const board = document.getElementById("kanban-board");
+    // Redesenhar não pode tirar a pessoa do lugar em que ela estava rolando
+    const rolagem = {
+        janela: window.scrollY,
+        boardX: board.scrollLeft,
+        boardY: board.scrollTop,
+        colunas: Object.fromEntries([...board.querySelectorAll(".column-body")].map(b => [b.dataset.faseId, b.scrollTop])),
+    };
     board.innerHTML = "";
 
     // Apply view mode class
@@ -178,6 +244,13 @@ function renderBoard(data) {
 
         board.appendChild(column);
     });
+
+    board.querySelectorAll(".column-body").forEach(b => {
+        if (rolagem.colunas[b.dataset.faseId]) b.scrollTop = rolagem.colunas[b.dataset.faseId];
+    });
+    board.scrollLeft = rolagem.boardX;
+    board.scrollTop = rolagem.boardY;
+    window.scrollTo(0, rolagem.janela);
 }
 
 function createCard(projeto) {

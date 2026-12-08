@@ -28,7 +28,38 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     await carregarFilas();
+    iniciarAtualizacaoAutomatica();
 });
+
+// ─── Atualização automática ──────────────────────────────────────────────────
+// Consulta a versão dos dados a cada 15 s e recarrega as filas quando algo mudou.
+// Se houver uma fila reordenada e não salva, espera — para não desfazer o trabalho.
+
+let versaoConhecida = null;
+let atualizacaoPendente = false;
+
+async function verificarAtualizacoes() {
+    if (document.hidden) return;
+    try {
+        const res = await fetch("/api/versao", { cache: "no-store" });
+        if (!res.ok) return;
+        const versao = String((await res.json()).versao);
+        if (versaoConhecida === null) { versaoConhecida = versao; return; }
+        if (versao === versaoConhecida && !atualizacaoPendente) return;
+        if (document.querySelector(".prio-coluna.alterada")) { atualizacaoPendente = true; return; }
+        atualizacaoPendente = false;
+        await carregarFilas();
+    } catch (e) {
+        // Rede instável: tenta de novo no próximo ciclo
+    }
+}
+
+function iniciarAtualizacaoAutomatica() {
+    setInterval(verificarAtualizacoes, 15000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) verificarAtualizacoes();
+    });
+}
 
 function podeEditar() {
     return usuarioPrio?.perfil === "admin";
@@ -40,6 +71,8 @@ async function carregarFilas() {
         mostrarToast("Erro ao carregar as filas de prioridade", "error");
         return;
     }
+    const versao = res.headers.get("X-Versao");
+    if (versao !== null) versaoConhecida = versao;
     filas = await res.json();
     ordemSalva.clear();
     filas.forEach(f => ordemSalva.set(f.funcionario.id, f.itens.map(i => i.objeto_fase_id)));
@@ -56,12 +89,21 @@ function esc(valor) {
 
 function renderBoard() {
     const board = document.getElementById("prio-board");
+    // Recarregar não pode tirar a pessoa do lugar em que ela estava rolando
+    const rolagemX = board.scrollLeft;
+    const rolagemListas = Object.fromEntries([...board.querySelectorAll(".prio-coluna")]
+        .map(c => [c.dataset.funcId, c.querySelector(".prio-lista")?.scrollTop || 0]));
     board.innerHTML = "";
     // Mais carregados primeiro: é onde a priorização mais importa
     [...filas]
         .sort((a, b) => b.itens.length - a.itens.length || a.funcionario.nome.localeCompare(b.funcionario.nome, "pt-BR"))
         .forEach(fila => board.appendChild(criarColuna(fila)));
     aplicarFiltros();
+    board.querySelectorAll(".prio-coluna").forEach(c => {
+        const lista = c.querySelector(".prio-lista");
+        if (lista && rolagemListas[c.dataset.funcId]) lista.scrollTop = rolagemListas[c.dataset.funcId];
+    });
+    board.scrollLeft = rolagemX;
 }
 
 function criarColuna(fila) {

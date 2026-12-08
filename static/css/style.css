@@ -1885,3 +1885,18 @@ input[type="color"] {
     border-radius: var(--radius);
     background: var(--warning-bg);
 }
+
+/* ─── Aviso de atualização (detalhe do card aberto) ──────────────────── */
+
+.aviso-atualizacao {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--accent-subtle);
+    font-size: 13px;
+}

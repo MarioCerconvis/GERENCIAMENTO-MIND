@@ -621,6 +621,15 @@ class ObjetoFase(db.Model):
 
 # ─── EmailPendente (fila de envio de notificações) ───────────────────────────
 
+class EstadoSistema(db.Model):
+    """Linha única (id=1) com um contador que aumenta a cada alteração feita pela
+    API. As telas consultam esse número periodicamente e recarregam quando ele
+    muda — assim todos veem as mudanças sem atualizar a página."""
+    __tablename__ = "estado_sistema"
+    id = db.Column(db.Integer, primary_key=True)
+    versao = db.Column(db.Integer, nullable=False, default=0)
+
+
 class EmailPendente(db.Model):
     """Fila de e-mails. As notificações são gravadas aqui junto com a ação que as
     gerou (se a ação falhar, o e-mail some no rollback) e enviadas depois que a

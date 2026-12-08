@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from config import Config
 from models import (
     db, configure_db, Usuario, Funcionario, Funcao, Fase,
-    Projeto, Objeto, ObjetoFase, Comentario, funcionario_funcao, fase_funcao,
+    Projeto, Objeto, ObjetoFase, Comentario, EstadoSistema, funcionario_funcao, fase_funcao,
     objeto_fase_funcionario, parse_etapas, serialize_etapas,
 )
 from auth import get_usuario_logado, requer_login, requer_perfil, requer_perfil_api, get_abas_usuario
@@ -64,6 +64,34 @@ def _processar_fila_apos_resposta():
             processar_fila()
         except Exception as e:  # noqa: BLE001 — envio nunca derruba a requisição
             print(f"[ERRO E-MAIL] Falha ao processar a fila: {e}")
+
+
+# ─── Versão dos dados (atualização automática das telas) ───────────────────────
+
+_METODOS_QUE_ALTERAM = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def versao_atual():
+    estado = db.session.get(EstadoSistema, 1)
+    return estado.versao if estado else 0
+
+
+@app.after_request
+def _registrar_alteracao(response):
+    """Toda alteração bem-sucedida pela API aumenta a versão dos dados; as telas
+    abertas percebem na próxima consulta e recarregam."""
+    if (request.method in _METODOS_QUE_ALTERAM and request.path.startswith("/api/")
+            and response.status_code < 400):
+        try:
+            db.session.execute(
+                db.update(EstadoSistema).where(EstadoSistema.id == 1)
+                .values(versao=EstadoSistema.versao + 1)
+            )
+            db.session.commit()
+        except Exception as e:  # noqa: BLE001 — nunca derruba a requisição
+            db.session.rollback()
+            print(f"[VERSAO] Falha ao registrar alteração: {e}")
+    return response
 
 
 @app.after_request
@@ -174,6 +202,13 @@ def prioridades_page():
 # ═══════════════════════════════════════════════════════════════════════════════
 #  API: SESSÃO
 # ═══════════════════════════════════════════════════════════════════════════════
+
+@app.route("/api/versao")
+@requer_perfil_api("admin", "gestor", "funcionario")
+def api_versao():
+    """Versão atual dos dados. Consulta leve, feita pelas telas a cada poucos segundos."""
+    return jsonify({"versao": versao_atual()})
+
 
 @app.route("/api/me")
 def api_me():
@@ -1610,8 +1645,11 @@ def _fila_dict(func):
 @requer_perfil_api("admin", "gestor")
 def api_listar_prioridades():
     """Fila de trabalhos atuais de todos os funcionários."""
+    versao = versao_atual()
     funcs = Funcionario.query.order_by(Funcionario.nome).all()
-    return jsonify([_fila_dict(f) for f in funcs])
+    resposta = jsonify([_fila_dict(f) for f in funcs])
+    resposta.headers["X-Versao"] = str(versao)
+    return resposta
 
 
 @app.route("/api/prioridades/<int:fid>", methods=["GET"])
@@ -1750,6 +1788,8 @@ def api_kanban():
       relacionados ao funcionário X (atuais, concluídos e futuros), com a relação
       calculada para X.
     """
+    # Lida antes dos dados: se algo mudar durante a montagem, a próxima consulta percebe
+    versao = versao_atual()
     u = get_usuario_logado()
     fases = Fase.query.filter(db.or_(Fase.ativa == True, Fase.ativa == None)).order_by(Fase.ordem).all()
 
@@ -1828,7 +1868,9 @@ def api_kanban():
         board[key]["objetos"].append(obj_dict)
         board[key]["projetos"].append(obj_dict)
         
-    return jsonify(list(board.values()))
+    resposta = jsonify(list(board.values()))
+    resposta.headers["X-Versao"] = str(versao)
+    return resposta
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2065,6 +2107,12 @@ with app.app_context():
     seed_admin()
     if vincular_usuarios_funcionarios() + sincronizar_contas_com_funcionarios():
         db.session.commit()
+    if not db.session.get(EstadoSistema, 1):
+        try:
+            db.session.add(EstadoSistema(id=1, versao=0))
+            db.session.commit()
+        except Exception:  # outro processo criou a linha ao mesmo tempo
+            db.session.rollback()
     # Fecha as conexões abertas na inicialização. O uWSGI (PythonAnywhere) cria os
     # workers copiando este processo; uma conexão MySQL herdada por vários workers
     # corrompe o canal SSL ("MySQL server has gone away / SSLEOFError").
