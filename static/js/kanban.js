@@ -256,26 +256,24 @@ function createCard(projeto) {
 
     // Botão de ação
     let actionButton = "";
-    // Funcionário só conclui/aprova a fase em que está; admin e gestor podem concluir qualquer card
-    if (podeConcluir && (!isEmployee || estouNaFase)) {
+    // Funcionário só conclui/aprova/devolve a fase em que está; admin e gestor atuam em qualquer card
+    const podeAtuar = podeConcluir && (!isEmployee || estouNaFase);
+    let botaoPrincipal = "";
+    if (podeAtuar) {
         if (isEmployee && isMultiApproval) {
-            if (jaAprovei) {
-                actionButton = `
-                    <div style="margin-top: 8px;">
-                        <button class="btn btn-sm" disabled style="width: 100%; background-color: #94a3b8; border-color: #94a3b8; color: white; cursor: not-allowed;">✅ Aprovado (${aprovacao.aprovados}/${aprovacao.total})</button>
-                    </div>`;
-            } else {
-                actionButton = `
-                    <div style="margin-top: 8px;">
-                        <button class="btn btn-primary btn-sm" onclick="aprovarFase(event, ${projeto.fase_ativa_id})" style="width: 100%; background-color: #f59e0b; border-color: #f59e0b; color: white;">✔ Aprovar Fase</button>
-                    </div>`;
-            }
+            botaoPrincipal = jaAprovei
+                ? `<button class="btn btn-sm card-acao-principal" disabled style="background-color: #94a3b8; border-color: #94a3b8; color: white;">✅ Aprovado (${aprovacao.aprovados}/${aprovacao.total})</button>`
+                : `<button class="btn btn-primary btn-sm card-acao-principal" onclick="aprovarFase(event, ${projeto.fase_ativa_id})" style="background-color: #f59e0b; border-color: #f59e0b; color: white;">✔ Aprovar Fase</button>`;
         } else {
-            actionButton = `
-                <div style="margin-top: 8px;">
-                    <button class="btn btn-primary btn-sm" onclick="concluirFasePreDefinida(event, ${projeto.id}, ${ultimaEtapa}, ${!estouNaFase})" style="width: 100%; background-color: #22c55e; border-color: #22c55e; color: white;">✔ Concluído</button>
-                </div>`;
+            botaoPrincipal = `<button class="btn btn-primary btn-sm card-acao-principal" onclick="concluirFasePreDefinida(event, ${projeto.id}, ${ultimaEtapa}, ${!estouNaFase})" style="background-color: #22c55e; border-color: #22c55e; color: white;">✔ Concluído</button>`;
         }
+    }
+    // Devolver para a fase anterior (de onde o card veio), com motivo
+    const botaoDevolver = podeAtuar && projeto.fase_anterior
+        ? `<button class="btn btn-ghost btn-sm card-acao-devolver" onclick="abrirDevolver(event, ${projeto.id})" title="Devolver para «${escHtml(projeto.fase_anterior.fase_nome)}»">↩ Devolver</button>`
+        : "";
+    if (botaoPrincipal || botaoDevolver) {
+        actionButton = `<div class="card-acoes">${botaoPrincipal}${botaoDevolver}</div>`;
     }
 
     card.innerHTML = `
@@ -347,6 +345,56 @@ async function concluirFasePreDefinida(event, projetoId, ultimaEtapa = false, fo
     } else {
         const err = await res.json();
         showToast(err.erro || "Erro ao concluir fase", "error");
+    }
+}
+
+// ─── Devolver para a fase anterior ───────────────────────────────────────────
+
+let devolucaoObjetoId = null;
+
+async function abrirDevolver(event, objetoId) {
+    event?.stopPropagation();
+    const res = await fetch(`/api/objetos/${objetoId}`);
+    if (!res.ok) { showToast("Erro ao carregar o card", "error"); return; }
+    const o = await res.json();
+    if (!o.fase_anterior) { showToast("Este card ainda não passou por outra fase.", "error"); return; }
+    devolucaoObjetoId = objetoId;
+    const equipe = o.fase_anterior.equipe.length ? o.fase_anterior.equipe.join(", ") : "ninguém (atribua depois)";
+    document.getElementById("devolver-resumo").innerHTML = `
+        <strong>${escHtml(o.projeto_os)} · ${escHtml(o.nome)}</strong><br>
+        Sai de <span style="color:${o.fase_atual_cor};">● ${escHtml(o.fase_atual_nome)}</span>
+        e volta para <span style="color:${o.fase_anterior.fase_cor};">● ${escHtml(o.fase_anterior.fase_nome)}</span>,
+        com a equipe: <strong>${escHtml(equipe)}</strong>.
+    `;
+    document.getElementById("devolver-motivo").value = "";
+    document.getElementById("devolver-prazo").value = "";
+    abrirModal("modal-devolver");
+    document.getElementById("devolver-motivo").focus();
+}
+
+async function confirmarDevolucao() {
+    const motivo = document.getElementById("devolver-motivo").value.trim();
+    if (!motivo) {
+        showToast("Explique o motivo da devolução.", "error");
+        document.getElementById("devolver-motivo").focus();
+        return;
+    }
+    const btn = document.getElementById("btn-confirmar-devolver");
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/objetos/${devolucaoObjetoId}/devolver`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ motivo, data_limite: document.getElementById("devolver-prazo").value || null }),
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.erro || "Erro ao devolver o card", "error"); return; }
+        fecharModal("modal-devolver", true);
+        showToast(`Card devolvido para «${data.fase_atual_nome}». A equipe foi avisada.`, "success");
+        if (document.getElementById("modal-detalhe").style.display !== "none") openDetail(devolucaoObjetoId);
+        await loadBoard();
+    } finally {
+        btn.disabled = false;
     }
 }
 
@@ -1256,6 +1304,7 @@ async function openDetail(objetoId) {
                         <div class="card-actions" style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
                             <button class="btn btn-ghost btn-sm" onclick="openAssign(${h.id}, ${p.fase_atual_id})">+ Atribuir Funcionário</button>
                             <button class="btn btn-ghost btn-sm" onclick="openReatribuir(${p.id}, ${p.fase_atual_id})" style="color:#6366f1;">🔄 Reatribuir Responsável</button>
+                            ${p.fase_anterior ? `<button class="btn btn-ghost btn-sm" onclick="abrirDevolver(event, ${p.id})" style="color:var(--warning);">↩ Devolver para «${escHtml(p.fase_anterior.fase_nome)}»</button>` : ""}
                         </div>
                     ` : ""}
                 </div>
@@ -2120,6 +2169,11 @@ function fecharModal(id, force = false) {
             openDetail(rm.objetoOrigem);
         }
         return;
+    }
+
+    if (id === "modal-devolver" && !force) {
+        const motivo = document.getElementById("devolver-motivo")?.value.trim();
+        if (motivo && !confirm("Você escreveu um motivo para a devolução. Quer sair mesmo?")) return;
     }
 
     if (id === "modal-detalhe" && !force) {

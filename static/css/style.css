@@ -1857,3 +1857,31 @@ input[type="color"] {
 
 /* Data de vencimento no card: sem quebrar linha */
 .card-footer .sla-badge { white-space: nowrap; }
+
+/* ─── Ações do card: concluir/aprovar + devolver ─────────────────────── */
+
+.card-acoes {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.card-acao-principal { flex: 1; justify-content: center; }
+.card-acao-principal:disabled { cursor: not-allowed; }
+
+.card-acao-devolver {
+    flex-shrink: 0;
+    color: var(--warning);
+    border-color: rgba(245, 158, 11, 0.4);
+}
+
+.card-acao-devolver:hover { background: var(--warning-bg); }
+
+.devolver-resumo {
+    font-size: 14px;
+    line-height: 1.6;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    border-radius: var(--radius);
+    background: var(--warning-bg);
+}

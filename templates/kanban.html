@@ -199,6 +199,31 @@
     </div>
 </div>
 
+<!-- Modal: Devolver para a fase anterior -->
+<div class="modal-overlay" id="modal-devolver" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h2>Devolver para a fase anterior</h2>
+            <button class="modal-close" onclick="fecharModal('modal-devolver')" aria-label="Fechar">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="devolver-resumo" id="devolver-resumo"></p>
+            <div class="form-group">
+                <label for="devolver-motivo">Motivo da devolução *</label>
+                <textarea id="devolver-motivo" rows="4" placeholder="O que precisa ser corrigido? Esta mensagem vai para a equipe por e-mail e fica nos comentários do card."></textarea>
+            </div>
+            <div class="form-group">
+                <label for="devolver-prazo">Novo prazo da fase (opcional)</label>
+                <input type="date" id="devolver-prazo">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="fecharModal('modal-devolver')">Cancelar</button>
+            <button class="btn btn-primary" id="btn-confirmar-devolver" onclick="confirmarDevolucao()" style="background:var(--warning);border-color:var(--warning);">↩ Devolver card</button>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: Mover Fase -->
 <div class="modal-overlay" id="modal-mover-fase" style="display:none;">
     <div class="modal-card">

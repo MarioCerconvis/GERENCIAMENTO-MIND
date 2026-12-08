@@ -398,6 +398,22 @@ class Objeto(db.Model):
                     }
         return alertas
 
+    def fase_anterior(self):
+        """Última fase encerrada do histórico com fase diferente da atual: para onde o
+        card volta numa devolução (de onde ele realmente veio, mesmo se movido à mão)."""
+        if self.concluido_em:
+            return None
+        return (
+            ObjetoFase.query
+            .filter(
+                ObjetoFase.objeto_id == self.id,
+                ObjetoFase.data_saida.isnot(None),
+                ObjetoFase.id_fase != self.fase_atual_id,
+            )
+            .order_by(ObjetoFase.data_saida.desc(), ObjetoFase.id.desc())
+            .first()
+        )
+
     def has_proxima_etapa(self):
         etapas_list = parse_etapas(self.etapas_pre_definidas)
         if not etapas_list:
@@ -408,6 +424,17 @@ class Objeto(db.Model):
             return True # se tem fluxo mas a fase não tá nele, ele pode entrar na primeira fase
             
         return idx + 1 < len(etapas_list)
+
+    def _fase_anterior_dict(self):
+        anterior = self.fase_anterior()
+        if not anterior:
+            return None
+        return {
+            "fase_id": anterior.id_fase,
+            "fase_nome": anterior.fase.nome_fase if anterior.fase else "",
+            "fase_cor": anterior.fase.cor if anterior.fase else "#94a3b8",
+            "equipe": [f.nome for f in anterior.funcionarios],
+        }
 
     def to_dict(self, include_historico=False):
         fase_ativa = ObjetoFase.query.filter_by(objeto_id=self.id, data_saida=None).first()
@@ -462,6 +489,7 @@ class Objeto(db.Model):
             ] if fase_ativa else [],
             "aprovacao": fase_ativa.to_dict()["aprovacao"] if fase_ativa else {"aprovados": 0, "total": 0, "todos_aprovaram": True},
             "fase_ativa_id": fase_ativa.id if fase_ativa else None,
+            "fase_anterior": self._fase_anterior_dict() if fase_ativa else None,
         }
 
         # Incluir se o usuário logado já aprovou (para o botão no card)

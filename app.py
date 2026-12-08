@@ -16,7 +16,7 @@ from models import (
 from auth import get_usuario_logado, requer_login, requer_perfil, requer_perfil_api, get_abas_usuario
 from notifications import (
     notificar_atribuicao, notificar_mudanca_fase, notificar_remocao, notificar_comentario,
-    notificar_prioridade, notificar_etapa_futura, processar_fila,
+    notificar_prioridade, notificar_etapa_futura, notificar_devolucao, processar_fila,
 )
 from sla_checker import verificar_sla_projetos
 from prioridades import (
@@ -1397,6 +1397,69 @@ def _aprovar_fase_funcionario(fase_ativa, usuario, objeto):
         "total_aprovacoes": f"{aprovados}/{total}",
         "objeto": objeto.to_dict(),
     })
+
+
+@app.route("/api/objetos/<int:oid>/devolver", methods=["POST"])
+@requer_perfil_api("admin", "gestor", "funcionario")
+def api_devolver_fase(oid):
+    """Devolve o card para a fase anterior (de onde veio), com motivo obrigatório.
+
+    Quem está na fase atual (ou admin/gestor) devolve quando o trabalho da fase
+    anterior precisa ser refeito. A equipe da fase anterior volta a ser a equipe,
+    com as aprovações zeradas, e recebe o motivo por e-mail. O motivo também fica
+    registrado como comentário do card. Body: {"motivo": str, "data_limite": "AAAA-MM-DD" (opcional)}.
+    """
+    o = Objeto.query.get_or_404(oid)
+    u = get_usuario_logado()
+    body = request.get_json(silent=True) or {}
+    motivo = (body.get("motivo") or "").strip()
+    if not motivo:
+        return jsonify({"erro": "Explique o motivo da devolução."}), 400
+    if o.concluido_em:
+        return jsonify({"erro": "Este módulo já foi concluído. Reabra o módulo para devolvê-lo."}), 400
+    fase_ativa = ObjetoFase.query.filter_by(objeto_id=oid, data_saida=None).first()
+    if not fase_ativa:
+        return jsonify({"erro": "Este módulo não está em nenhuma fase no momento."}), 400
+    if u.perfil_efetivo == "funcionario":
+        if not u.funcionario or u.funcionario not in fase_ativa.funcionarios:
+            return jsonify({"erro": "Só quem está na fase atual pode devolver o card."}), 403
+    anterior = o.fase_anterior()
+    if not anterior:
+        return jsonify({"erro": "Este card ainda não passou por outra fase; não há para onde devolver."}), 400
+    try:
+        prazo = date.fromisoformat(body["data_limite"]) if body.get("data_limite") else None
+    except ValueError:
+        return jsonify({"erro": "Prazo inválido."}), 400
+
+    fase_origem, fase_destino = fase_ativa.fase, anterior.fase
+    equipe_saindo = [f.id_func for f in fase_ativa.funcionarios]
+    equipe_voltando = list(anterior.funcionarios)
+
+    fase_ativa.data_saida = datetime.utcnow()
+    nova = ObjetoFase(
+        objeto_id=o.id,
+        id_fase=anterior.id_fase,
+        responsavel_fase_id=anterior.responsavel_fase_id,
+        data_limite=prazo,
+    )
+    db.session.add(nova)
+    db.session.flush()
+    nova.funcionarios = equipe_voltando  # mesma equipe da fase anterior, aprovações zeradas
+    o.fase_atual_id = anterior.id_fase
+    if anterior.responsavel_fase_id:
+        o.responsavel_id = anterior.responsavel_fase_id
+
+    db.session.add(Comentario(
+        projeto_id=o.projeto_id,
+        objeto_id=o.id,
+        usuario_id=u.id,
+        texto=f"↩️ Devolvido de «{fase_origem.nome_fase}» para «{fase_destino.nome_fase}»: {motivo}",
+    ))
+    renumerar_prioridades(*equipe_saindo, *[f.id_func for f in equipe_voltando])
+    db.session.commit()
+
+    notificar_devolucao(o, fase_origem, fase_destino, motivo, u.nome, equipe_voltando)
+    return jsonify(o.to_dict())
 
 
 @app.route("/api/objetos/<int:oid>/reabrir", methods=["POST"])

@@ -262,6 +262,19 @@ def notificar_mudanca_fase(projeto, objeto, fase_nova, equipe_nova):
                  corpo, tipo="mudanca_fase")
 
 
+def notificar_devolucao(objeto, fase_origem, fase_destino, motivo, autor_nome, equipe):
+    """Card devolvido para a fase anterior: avisa quem vai refazer o trabalho."""
+    texto = _esc(motivo).replace("\n", "<br>")
+    corpo = _email_wrap("Card devolvido para correção", "#f59e0b", [
+        ("Projeto (OS):", f"<strong>{_esc(_os_modulo(objeto.projeto, objeto))}</strong>"),
+        ("Devolvido de:", _chip_fase(fase_origem)),
+        ("Voltou para:", _chip_fase(fase_destino)),
+        ("Devolvido por:", _esc(autor_nome)),
+    ], extra_html=f'<p style="margin:0 0 6px;">Motivo:</p><blockquote style="margin:0 0 16px;padding:12px 16px;background:#fffbeb;border-left:4px solid #f59e0b;border-radius:4px;">{texto}</blockquote>')
+    enviar_email([f.email for f in equipe], f"[MIND] Card devolvido - {_os_modulo(objeto.projeto, objeto)} - {fase_destino.nome_fase}",
+                 corpo, tipo="devolucao")
+
+
 def notificar_comentario(objeto, comentario, destinatarios):
     autor = comentario.usuario.nome if comentario.usuario else "Alguém"
     texto = _esc(comentario.texto).replace("\n", "<br>")

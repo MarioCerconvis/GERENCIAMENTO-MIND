@@ -37,9 +37,12 @@ Itens pendentes de análise ou desenvolvimento. Marque com `[x]` quando concluir
 
 ## Melhorias
 
-- [ ] **Voltar à fase anterior com comentário em caso de negativa** (funcionalidade nova).
-  Quando a etapa for reprovada, permitir devolver o card à fase anterior com um
-  comentário obrigatório explicando o motivo.
+- [x] **Voltar à fase anterior com comentário em caso de negativa.** *(branch `devolver-fase-com-comentario`)*
+  Botão "↩ Devolver" no card e no detalhe, para quem está na fase atual e para
+  admin/gestor. O card volta para a última fase de onde veio, com a mesma equipe
+  (aprovações zeradas); motivo obrigatório vira comentário do card e vai por
+  e-mail para a equipe; prazo novo opcional. Depois da correção, o "Concluído"
+  segue o roadmap normalmente.
 
 - [ ] **Barra de rolagem horizontal do board** (design).
   Melhorar a barra inferior de rolagem horizontal do kanban.
